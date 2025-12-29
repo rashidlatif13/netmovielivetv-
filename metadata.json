@@ -1,0 +1,8 @@
+{
+  "name": "Net Movie Live TV",
+  "description": "A premium Netflix-style streaming experience for Live TV and global channels.",
+  "requestFramePermissions": [
+    "microphone",
+    "geolocation"
+  ]
+}

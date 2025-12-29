@@ -1,0 +1,8 @@
+{
+  "name": "net-movie-live-tv-functions",
+  "version": "1.0.0",
+  "description": "Dependencies for Netlify serverless functions.",
+  "dependencies": {
+    "@google/genai": "^1.34.0"
+  }
+}

@@ -1,0 +1,724 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NET MOVIE PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        /* Custom utilities and animations */
+        @keyframes enter {
+            from {
+                opacity: var(--tw-enter-opacity, 1);
+                transform: translate(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0)) scale(var(--tw-enter-scale, 1)) rotate(var(--tw-enter-rotate, 0));
+            }
+        }
+        @keyframes exit {
+            to {
+                opacity: var(--tw-exit-opacity, 1);
+                transform: translate(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0)) scale(var(--tw-exit-scale, 1)) rotate(var(--tw-exit-rotate, 0));
+            }
+        }
+        .animate-in {
+            animation-name: enter;
+            animation-duration: 1s;
+            animation-fill-mode: both;
+            --tw-enter-opacity: 0;
+        }
+        .fade-in { --tw-enter-opacity: 0; }
+        .zoom-in { --tw-enter-scale: 0.95; }
+        .slide-in-from-top { --tw-enter-translate-y: -100%; }
+        .slide-in-from-right { --tw-enter-translate-x: 100%; }
+        .slide-in-from-top-2 { --tw-enter-translate-y: -0.5rem; }
+        .duration-100 { animation-duration: 0.1s; }
+        .duration-200 { animation-duration: 0.2s; }
+        .duration-300 { animation-duration: 0.3s; }
+        .duration-500 { animation-duration: 0.5s; }
+        .duration-700 { animation-duration: 0.7s; }
+        .duration-1000 { animation-duration: 1s; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .touch-none { touch-action: none; }
+    </style>
+    <script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://esm.sh/@google/genai@^1.34.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "react/": "https://esm.sh/react@^19.2.3/"
+  }
+}
+</script>
+</head>
+<body class="bg-black text-white">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect, useMemo, useRef } from 'react';
+      import ReactDOM from 'react-dom/client';
+
+      // --- START: services/geminiService.ts ---
+      const getAIRecommendation = async (prompt) => {
+        try {
+          // IMPORTANT: If deploying on Vercel, change path to '/api/gemini'
+          const response = await fetch('/.netlify/functions/gemini', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt }),
+          });
+          if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Failed to fetch from AI service');
+          }
+          const data = await response.json();
+          return data.text;
+        } catch (error) {
+          console.error("Error getting AI recommendation:", error);
+          return "Sorry, I couldn't get a recommendation right now.";
+        }
+      };
+
+      // --- START: components/Header.tsx ---
+      const Header = ({ tokens, searchQuery, setSearchQuery, onOpenSettings }) => {
+        const [isListening, setIsListening] = useState(false);
+        const startVoiceSearch = () => {
+          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SpeechRecognition) {
+            alert("Voice search not supported.");
+            return;
+          }
+          const recognition = new SpeechRecognition();
+          recognition.lang = 'en-US';
+          recognition.onstart = () => setIsListening(true);
+          recognition.onend = () => setIsListening(false);
+          recognition.onresult = (e) => setSearchQuery(e.results[0][0].transcript);
+          recognition.start();
+        };
+        return (
+          <header className="fixed top-0 left-0 w-full h-14 bg-black/95 backdrop-blur-xl border-b border-zinc-900/50 flex items-center justify-between px-4 z-[60] shadow-2xl">
+            <div className="shrink-0 flex items-center">
+              <div className="flex flex-row items-center gap-1.5 whitespace-nowrap overflow-visible">
+                <span className="text-red-600 font-black text-[15px] italic tracking-tighter uppercase shrink-0">Net Movie</span>
+                <span className="text-white font-black text-[15px] uppercase tracking-tighter shrink-0">Live TV</span>
+              </div>
+            </div>
+            <div className="flex-1 max-w-[130px] md:max-w-xs mx-3 flex items-center bg-zinc-900/80 rounded-full px-4 py-1.5 border border-zinc-800 transition-all focus-within:border-red-600/50 shadow-inner">
+              <i className="fas fa-search text-zinc-600 text-[10px] mr-2"></i>
+              <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search..." className="bg-transparent border-none outline-none text-[11px] w-full text-white placeholder:text-zinc-700 font-bold" />
+              <button onClick={startVoiceSearch} className={`ml-1 transition-colors ${isListening ? 'text-red-600 animate-pulse' : 'text-zinc-600 hover:text-white'}`}>
+                <i className="fas fa-microphone text-[10px]"></i>
+              </button>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="bg-zinc-800/80 px-2.5 py-1 rounded-full flex items-center gap-2 border border-zinc-700 shadow-xl">
+                <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 shadow-[0_0_10px_#eab308] animate-pulse"></div>
+                <span className="text-[10px] font-black text-zinc-200">{tokens}</span>
+              </div>
+              <button onClick={onOpenSettings} className="text-zinc-500 hover:text-white transition-colors active:rotate-90 duration-500">
+                <i className="fas fa-cog text-[12px]"></i>
+              </button>
+            </div>
+          </header>
+        );
+      };
+      
+      // --- START: components/BottomNav.tsx ---
+      const BottomNav = ({ activeTab, setActiveTab, hiddenTabs }) => {
+        const navItems = [
+          { id: 'home', label: 'Home', icon: 'fa-home' },
+          { id: 'live', label: 'Live TV', icon: 'fa-tv' },
+          { id: 'movies', label: 'Movies', icon: 'fa-film' },
+          { id: 'gaming', label: 'Gaming', icon: 'fa-gamepad' },
+        ];
+        const visibleItems = navItems.filter(item => {
+          if (item.id === 'live' && hiddenTabs?.live) return false;
+          if (item.id === 'movies' && hiddenTabs?.movies) return false;
+          if (item.id === 'gaming' && hiddenTabs?.gaming) return false;
+          return true;
+        });
+        return (
+          <nav className="fixed bottom-0 left-0 w-full h-14 bg-black border-t border-zinc-900 flex justify-around items-center z-50">
+            {visibleItems.map((item) => (
+              <button key={item.id} onClick={() => setActiveTab(item.id)} className={`flex flex-col items-center gap-0.5 transition-all flex-1 ${ activeTab === item.id ? 'text-red-600' : 'text-zinc-600' }`}>
+                <i className={`fas ${item.icon} text-lg`}></i>
+                <span className="text-[9px] font-black uppercase tracking-widest">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        );
+      };
+      
+      // --- START: components/HomeView.tsx ---
+      const HomeView = ({ onStart }) => {
+        return (
+          <div className="fixed inset-0 flex flex-col items-center justify-center text-center p-10 select-none bg-black overflow-hidden z-10">
+            <div className="flex flex-col items-center gap-14 animate-in zoom-in fade-in duration-1000">
+              <div className="w-48 h-48 xs:w-60 xs:h-60 bg-red-600 rounded-[4.5rem] flex items-center justify-center shadow-[0_0_100px_rgba(220,38,38,0.6)] hover:scale-110 active:scale-95 transition-all cursor-pointer group" onClick={onStart}>
+                 <i className="fas fa-play text-white text-6xl xs:text-8xl ml-4 group-hover:drop-shadow-[0_0_30px_rgba(255,255,255,0.7)]"></i>
+              </div>
+              <div className="flex flex-col items-center space-y-2">
+                <div className="flex flex-row items-center gap-5 whitespace-nowrap">
+                  <h1 className="text-5xl xs:text-8xl font-black italic tracking-tighter text-red-600 drop-shadow-[0_10px_20px_rgba(0,0,0,1)] uppercase">NET MOVIE</h1>
+                  <h2 className="text-4xl xs:text-7xl font-black text-white tracking-tighter uppercase drop-shadow-lg">LIVE TV</h2>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      };
+      
+      // --- START: components/LiveTVView.tsx ---
+      const LiveTVView = ({ onChannelSelect, searchQuery, allChannels, type, hiddenCountries, unlockedContent }) => {
+        const [activeFilter, setActiveFilter] = useState('All');
+        const [bannerIndex, setBannerIndex] = useState(0);
+
+        const countries = ['All', ...['Pakistan', 'India', 'USA', 'UK'].filter(c => !hiddenCountries.includes(c))];
+        const movieCategories = ['All', 'Bollywood', 'Hollywood', 'Punjabi'];
+        const gameCategories = ['All', 'Action', 'Famous Games', 'Sports'];
+
+        const filterOptions = type === 'TV' ? countries : type === 'Movie' ? movieCategories : gameCategories;
+        const banners = useMemo(() => [
+          { id: 'b1', title: 'World Cup 2024', subtitle: 'Watch Live Streaming Now', imageUrl: 'https://picsum.photos/seed/wc/800/400' },
+          { id: 'b2', title: 'Premium Cinema', subtitle: 'Latest Hollywood Blockbusters', imageUrl: 'https://picsum.photos/seed/mov/800/400' },
+          { id: 'b3', title: 'Pro Gaming', subtitle: 'Join the Ultimate Action', imageUrl: 'https://picsum.photos/seed/gam/800/400' },
+        ], []);
+        useEffect(() => {
+          const timer = setInterval(() => setBannerIndex(prev => (prev + 1) % banners.length), 5000);
+          return () => clearInterval(timer);
+        }, [banners.length]);
+        const filteredChannels = useMemo(() => {
+          let list = allChannels;
+          if (activeFilter !== 'All') {
+            if (type === 'TV') list = list.filter(c => c.country === activeFilter);
+            else list = list.filter(c => c.category === activeFilter);
+          }
+          if (searchQuery) {
+            list = list.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()));
+          }
+          return list;
+        }, [allChannels, activeFilter, searchQuery, type]);
+        const rows = useMemo(() => {
+          const groups = {};
+          filteredChannels.forEach(c => {
+            if (!groups[c.category]) groups[c.category] = [];
+            groups[c.category].push(c);
+          });
+          return groups;
+        }, [filteredChannels]);
+        return (
+          <div className="animate-in fade-in duration-500 pb-10">
+            <div className="sticky top-0 bg-[#050505]/95 backdrop-blur-md z-40 py-3 px-4 border-b border-zinc-900/40 flex gap-2.5 overflow-x-auto no-scrollbar">
+              {filterOptions.map(cat => (
+                <button key={cat} onClick={() => setActiveFilter(cat)} className={`shrink-0 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border transition-all ${activeFilter === cat ? 'bg-red-600 border-red-600 text-white shadow-lg' : 'bg-zinc-900 border-zinc-800 text-zinc-600'}`}>
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="px-4 mt-4">
+              <div className="relative w-full aspect-[21/9] rounded-2xl overflow-hidden shadow-2xl group border border-white/5">
+                <img src={banners[bannerIndex].imageUrl} alt="Banner" className="w-full h-full object-cover brightness-[0.4]" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                <div className="absolute bottom-4 left-6">
+                  <h2 className="text-xl font-black italic text-white uppercase drop-shadow-lg tracking-tight">{banners[bannerIndex].title}</h2>
+                </div>
+              </div>
+            </div>
+            <div className="py-6 space-y-8">
+              {Object.keys(rows).map((cat) => {
+                const list = rows[cat];
+                return (
+                  <section key={cat} className="animate-in slide-in-from-right duration-500">
+                    <div className="px-4 mb-3 flex items-center justify-between">
+                      <h3 className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">{cat} {type}s</h3>
+                    </div>
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar px-4 pb-1">
+                      {list.map(item => {
+                        const isPremium = item.isPremium;
+                        const isUnlocked = unlockedContent[item.id] && unlockedContent[item.id] > Date.now();
+                        return (
+                          <div key={item.id} onClick={() => onChannelSelect(item, list)} className="shrink-0 w-28 xs:w-32 aspect-[2/3] bg-zinc-900 rounded-xl overflow-hidden border border-zinc-800 hover:border-red-600/40 transition-all group relative active:scale-95 shadow-xl">
+                            <img src={item.imageUrl} className="w-full h-full object-cover brightness-[0.7]" alt={item.name} />
+                            {isPremium && (
+                              <div className="absolute top-2 right-2">
+                                 {isUnlocked ? (
+                                   <div className="w-6 h-6 rounded-full bg-green-600 flex items-center justify-center border border-white/20 shadow-[0_0_10px_rgba(22,163,74,0.5)]"><i className="fas fa-check text-[10px] text-white"></i></div>
+                                 ) : (
+                                   <div className="w-6 h-6 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center border border-white/10 shadow-lg"><i className="fas fa-lock text-[10px] text-red-600"></i></div>
+                                 )}
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-60 group-hover:opacity-100 transition-opacity"></div>
+                            <div className="absolute bottom-2.5 left-2.5 right-2.5">
+                              <p className="text-[9px] font-black text-white uppercase truncate drop-shadow-lg">{item.name}</p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                 {isPremium && <span className="text-[6px] font-black text-red-600 uppercase tracking-widest">4K PRO</span>}
+                                 <span className="text-[6px] font-black text-zinc-500 uppercase tracking-widest">{item.category}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          </div>
+        );
+      };
+      
+      // --- START: components/AdOverlay.tsx ---
+      const AdOverlay = ({ country, onComplete }) => {
+        const [adStep, setAdStep] = useState(1);
+        const [progress, setProgress] = useState(0);
+        const videoRef = useRef(null);
+        const COMMERCIAL_ASSETS = {
+          'Pakistan': ['https://www.w3schools.com/html/mov_bbb.mp4', 'https://www.w3schools.com/html/movie.mp4'],
+          'India': ['https://www.w3schools.com/html/movie.mp4', 'https://www.w3schools.com/html/mov_bbb.mp4'],
+          'Global': ['https://www.w3schools.com/html/mov_bbb.mp4', 'https://www.w3schools.com/html/movie.mp4']
+        };
+        const playlist = COMMERCIAL_ASSETS[country] || COMMERCIAL_ASSETS['Global'];
+        const currentVideo = playlist[adStep - 1];
+        useEffect(() => {
+          if (videoRef.current) videoRef.current.play().catch(() => {});
+        }, [adStep]);
+        const handleTimeUpdate = () => {
+          if (videoRef.current) {
+            const p = (videoRef.current.currentTime / videoRef.current.duration) * 100;
+            setProgress(p);
+          }
+        };
+        const handleAdEnded = () => {
+          if (adStep === 1) {
+            setAdStep(2);
+            setProgress(0);
+          } else {
+            onComplete(5);
+          }
+        };
+        return (
+          <div className="fixed inset-0 z-[200] bg-black flex flex-col items-center justify-center animate-in fade-in duration-700 overflow-hidden">
+            <video ref={videoRef} src={currentVideo} className="w-full h-full object-cover brightness-[0.75] transition-opacity duration-1000" onTimeUpdate={handleTimeUpdate} onEnded={handleAdEnded} playsInline />
+            <div className="absolute top-0 left-0 w-full h-2 bg-zinc-900 z-[215]"><div className="h-full bg-red-600 transition-all duration-100 ease-linear shadow-[0_0_20px_#dc2626]" style={{ width: `${progress}%` }}></div></div>
+            <div className="absolute top-14 left-0 w-full flex flex-col items-center pointer-events-none z-[220]">
+              <div className="bg-red-600 text-white text-[10px] px-8 py-3 rounded-full font-black uppercase tracking-[0.4em] shadow-2xl border border-white/20 mb-5 animate-pulse">Commercial Break {adStep}/2</div>
+              <div className="bg-black/70 px-6 py-2.5 rounded-full border border-white/10 backdrop-blur-xl"><p className="text-[11px] font-black text-zinc-100 uppercase tracking-widest flex items-center gap-3"><i className="fas fa-coins text-yellow-500"></i> Reward: +5 Net Tokens</p></div>
+            </div>
+            <div className="absolute bottom-14 right-14 z-[220]">
+               <div className="px-10 py-6 bg-black/80 border border-white/10 rounded-[2.5rem] backdrop-blur-2xl flex items-center gap-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+                  <div className="w-16 h-16 bg-red-600 rounded-3xl flex items-center justify-center shadow-lg transform rotate-3"><i className="fas fa-play-circle text-white text-2xl"></i></div>
+                  <div className="text-left">
+                    <h4 className="text-[14px] font-black uppercase text-white tracking-[0.15em] leading-none mb-2">Regional Sponsor</h4>
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em]">{country} Market Targeted</p>
+                  </div>
+               </div>
+            </div>
+            <div className="absolute inset-0 bg-transparent z-[210] cursor-wait"></div>
+          </div>
+        );
+      };
+      
+      // --- START: components/VideoPlayer.tsx ---
+      const VideoPlayer = ({ channel, playlist, onClose, onChannelChange, currentIndex, isLive }) => {
+        const videoRef = useRef(null);
+        const containerRef = useRef(null);
+        const [showControls, setShowControls] = useState(true);
+        const [aspectRatio, setAspectRatio] = useState('16:9');
+        const [quality, setQuality] = useState('1080p');
+        const [showQualityMenu, setShowQualityMenu] = useState(false);
+        const [showPlaylist, setShowPlaylist] = useState(false);
+        const [isPlaying, setIsPlaying] = useState(true);
+        const [volume, setVolume] = useState(80);
+        const [brightness, setBrightness] = useState(100);
+        const [gestureType, setGestureType] = useState(null);
+        const [gestureDisplayValue, setGestureDisplayValue] = useState(0);
+        const touchStartY = useRef(0);
+        const touchStartValue = useRef(0);
+        useEffect(() => {
+          let t;
+          if (showControls && !showQualityMenu && !showPlaylist) {
+            t = setTimeout(() => setShowControls(false), 4000);
+          }
+          return () => clearTimeout(t);
+        }, [showControls, showQualityMenu, showPlaylist]);
+        useEffect(() => {
+          if (videoRef.current) videoRef.current.volume = volume / 100;
+        }, [volume]);
+        const togglePlay = (e) => {
+          e.stopPropagation();
+          if (isPlaying) videoRef.current?.pause();
+          else videoRef.current?.play();
+          setIsPlaying(!isPlaying);
+        };
+        const handleTouchStart = (e) => {
+          if (showQualityMenu || showPlaylist) return;
+          const touch = e.touches[0];
+          const { clientX, clientY } = touch;
+          const { width } = containerRef.current.getBoundingClientRect();
+          touchStartY.current = clientY;
+          if (clientX < width / 2) {
+            setGestureType('brightness');
+            touchStartValue.current = brightness;
+          } else {
+            setGestureType('volume');
+            touchStartValue.current = volume;
+          }
+        };
+        const handleTouchMove = (e) => {
+          if (!gestureType) return;
+          const touch = e.touches[0];
+          const deltaY = touchStartY.current - touch.clientY;
+          const sensitivity = 0.6; 
+          let newValue = touchStartValue.current + (deltaY * sensitivity);
+          if (gestureType === 'brightness') {
+            newValue = Math.max(20, Math.min(180, newValue));
+            setBrightness(newValue);
+            setGestureDisplayValue(Math.round(((newValue - 20) / 160) * 100));
+          } else {
+            newValue = Math.max(0, Math.min(100, newValue));
+            setVolume(newValue);
+            setGestureDisplayValue(Math.round(newValue));
+          }
+        };
+        const handleTouchEnd = () => setGestureType(null);
+        const getAspectClass = () => {
+          switch(aspectRatio) {
+            case 'Fill': return 'w-full h-full object-cover';
+            case 'Fit': return 'max-w-full max-h-full object-contain';
+            default: return 'aspect-video object-contain';
+          }
+        };
+        return (
+          <div ref={containerRef} className="fixed inset-0 z-[100] bg-black flex items-center justify-center overflow-hidden animate-in fade-in duration-300 touch-none" onClick={() => { if (showQualityMenu || showPlaylist) { setShowQualityMenu(false); setShowPlaylist(false); } else { setShowControls(!showControls); } }} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} style={{ filter: `brightness(${brightness}%)` }}>
+            <video ref={videoRef} src={channel.videoUrl} className={`w-full max-h-full pointer-events-none z-0 transition-all duration-300 ${getAspectClass()}`} autoPlay playsInline />
+            {gestureType && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[10005]">
+                <div className="bg-black/60 backdrop-blur-xl p-8 rounded-[2.5rem] border border-white/10 flex flex-col items-center gap-5 shadow-2xl animate-in fade-in zoom-in duration-200">
+                  <i className={`fas ${gestureType === 'brightness' ? 'fa-sun text-yellow-500' : 'fa-volume-up text-red-600'} text-4xl`}></i>
+                  <div className="w-40 h-2 bg-zinc-800 rounded-full overflow-hidden relative border border-white/5">
+                    <div className={`h-full ${gestureType === 'brightness' ? 'bg-yellow-500 shadow-[0_0_15px_#eab308]' : 'bg-red-600 shadow-[0_0_15px_#dc2626]'} transition-all duration-100`} style={{ width: `${gestureDisplayValue}%` }}></div>
+                  </div>
+                  <span className="text-white font-black text-xs uppercase tracking-[0.2em]">{gestureDisplayValue}%</span>
+                </div>
+              </div>
+            )}
+            <div className={`absolute inset-0 transition-opacity duration-500 flex flex-col justify-between pointer-events-none z-[9999] ${showControls && !gestureType ? 'opacity-100' : 'opacity-0'}`}>
+              <div className="p-4 flex items-center justify-between pointer-events-auto bg-gradient-to-b from-black via-black/40 to-transparent">
+                <button onClick={(e) => { e.stopPropagation(); onClose(); }} className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center border border-white/10 backdrop-blur-md hover:bg-red-600 transition-all"><i className="fas fa-arrow-left text-white text-sm"></i></button>
+                <div className="flex items-center gap-3">
+                   {isLive && <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1 rounded-full shadow-[0_0_15px_rgba(220,38,38,0.4)] border border-white/10"><div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></div><span className="text-[9px] font-black uppercase tracking-widest text-white">Live</span></div>}
+                   <div className="bg-black/60 px-4 py-2 rounded-full border border-white/10 backdrop-blur-md"><span className="text-[10px] font-black uppercase text-white tracking-widest">{channel.name}</span></div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {isLive && <button onClick={(e) => { e.stopPropagation(); setShowPlaylist(!showPlaylist); setShowQualityMenu(false); }} className="w-10 h-10 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white active:scale-95 transition-all"><i className="fas fa-layer-group text-xs"></i></button>}
+                  <div className="relative">
+                     <button onClick={(e) => { e.stopPropagation(); setShowQualityMenu(!showQualityMenu); setShowPlaylist(false); }} className="px-4 py-2 rounded-full bg-black/40 border border-white/10 text-[9px] font-black text-white uppercase flex items-center gap-2 active:scale-95 transition-all"><i className="fas fa-signal text-red-600"></i> {quality}</button>
+                     {showQualityMenu && (
+                       <div className="absolute top-full mt-3 right-0 w-40 bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl z-[10001] pointer-events-auto animate-in slide-in-from-top-2 duration-300">
+                         {['4K', '1080p', '720p', '480p'].map(q => ( <button key={q} onClick={(e) => { e.stopPropagation(); setQuality(q); setShowQualityMenu(false); }} className={`w-full px-5 py-3 text-left text-[10px] font-black uppercase transition-all ${quality === q ? 'bg-red-600 text-white' : 'text-zinc-500 hover:text-white hover:bg-zinc-900'}`}>{q === '4K' ? '✨ 4K ULTRA' : q}</button>))}
+                       </div>
+                     )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex-1 flex items-center justify-center gap-10 pointer-events-auto">
+                 <button onClick={(e) => { e.stopPropagation(); onChannelChange(currentIndex - 1); }} className="w-11 h-11 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white text-xs active:scale-90 transition-all hover:bg-zinc-800"><i className="fas fa-backward"></i></button>
+                 <button onClick={togglePlay} className="w-16 h-16 rounded-full bg-red-600 flex items-center justify-center text-white text-2xl shadow-[0_0_30px_rgba(220,38,38,0.5)] active:scale-90 transition-all hover:scale-105"><i className={`fas ${isPlaying ? 'fa-pause' : 'fa-play ml-1'}`}></i></button>
+                 <button onClick={(e) => { e.stopPropagation(); onChannelChange(currentIndex + 1); }} className="w-11 h-11 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white text-xs active:scale-90 transition-all hover:bg-zinc-800"><i className="fas fa-forward"></i></button>
+              </div>
+              <div className="p-8 bg-gradient-to-t from-black via-black/20 to-transparent pointer-events-auto flex flex-col items-center gap-4">
+                <div className="flex items-center bg-zinc-950/80 p-1.5 rounded-full border border-white/10 backdrop-blur-2xl shadow-2xl">
+                   {[{ id: 'Fit', label: 'Fit' },{ id: 'Fill', label: 'Full Zoom' },{ id: '16:9', label: '16:9 Size' }].map(opt => (<button key={opt.id} onClick={(e) => { e.stopPropagation(); setAspectRatio(opt.id); }} className={`px-6 py-2.5 rounded-full text-[9px] font-black uppercase tracking-[0.2em] transition-all duration-300 ${aspectRatio === opt.id ? 'bg-red-600 text-white shadow-lg' : 'text-zinc-500 hover:text-white'}`}>{opt.label}</button>))}
+                </div>
+              </div>
+            </div>
+            {showPlaylist && isLive && (
+              <div className="absolute top-0 right-0 w-80 h-full bg-black/95 backdrop-blur-3xl border-l border-zinc-800 z-[10010] animate-in slide-in-from-right duration-500 flex flex-col pointer-events-auto shadow-[-20px_0_50px_rgba(0,0,0,0.8)]" onClick={e => e.stopPropagation()}>
+                <div className="p-8 border-b border-zinc-900 flex items-center justify-between">
+                  <div><h3 className="text-sm font-black uppercase text-white tracking-[0.3em]">Stream Deck</h3><p className="text-[9px] font-bold text-zinc-600 uppercase tracking-widest mt-1">Quick Switch Playlist</p></div>
+                  <button onClick={() => setShowPlaylist(false)} className="w-10 h-10 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-500 hover:text-white transition-all"><i className="fas fa-times"></i></button>
+                </div>
+                <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
+                  {playlist.map((item, idx) => (
+                    <div key={item.id} onClick={() => { onChannelChange(idx); setShowPlaylist(false); }} className={`p-4 rounded-[1.5rem] flex items-center gap-5 cursor-pointer transition-all border group ${idx === currentIndex ? 'bg-red-600 border-red-600 shadow-xl' : 'bg-zinc-900/50 border-white/5 hover:border-red-600/30 hover:bg-zinc-800'}`}>
+                      <div className="relative shrink-0">
+                        <img src={item.imageUrl} className="w-14 h-14 rounded-2xl object-cover shadow-lg border border-white/5" alt={item.name} />
+                        {idx === currentIndex && <div className="absolute -top-1 -right-1 w-4 h-4 bg-white rounded-full flex items-center justify-center"><div className="w-2 h-2 bg-red-600 rounded-full animate-ping"></div></div>}
+                      </div>
+                      <div className="flex-1 overflow-hidden">
+                        <p className={`text-[11px] font-black uppercase truncate ${idx === currentIndex ? 'text-white' : 'text-zinc-300 group-hover:text-white'}`}>{item.name}</p>
+                        <p className={`text-[8px] font-bold uppercase mt-1 tracking-widest ${idx === currentIndex ? 'text-white/60' : 'text-zinc-600 group-hover:text-zinc-400'}`}>{item.category} • {item.country}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      // --- START: components/SettingsModal.tsx ---
+      const SettingsModal = ({ privacy, allChannels, tokens, onSave, onUpdateTrigger, onClose }) => {
+        const [isLocked, setIsLocked] = useState(!!privacy.pin);
+        const [pinInput, setPinInput] = useState('');
+        const [tempPrivacy, setTempPrivacy] = useState({ ...privacy });
+        const [error, setError] = useState('');
+        const [editingCountry, setEditingCountry] = useState(null);
+
+        const availableCountries = useMemo(() => {
+          const countries = new Set();
+          allChannels.forEach(c => countries.add(c.country));
+          return Array.from(countries).sort();
+        }, [allChannels]);
+
+        const toggleHide = (key) => {
+          if (typeof tempPrivacy[key] === 'boolean') {
+            setTempPrivacy(prev => ({ ...prev, [key]: !prev[key] }));
+          }
+        };
+
+        if (isLocked) {
+          return (
+            <div className="fixed inset-0 z-[500] bg-black/98 backdrop-blur-2xl flex items-center justify-center p-6">
+              <div className="w-full max-w-sm bg-zinc-950 border border-zinc-800 rounded-[3rem] p-10 flex flex-col items-center text-center shadow-[0_0_100px_rgba(0,0,0,1)]">
+                <div className="w-16 h-16 rounded-3xl bg-red-600/10 border border-red-600/20 flex items-center justify-center mb-6"><i className="fas fa-lock text-red-600 text-xl"></i></div>
+                <h2 className="text-xl font-black uppercase text-white tracking-widest mb-2">Admin Access</h2>
+                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-8">Enter your security PIN to continue</p>
+                <input type="password" value={pinInput} onChange={(e) => setPinInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (pinInput === privacy.pin ? setIsLocked(false) : setError('Invalid PIN'))} className="w-full bg-zinc-900 border border-zinc-800 rounded-2xl py-5 text-center text-white text-2xl tracking-[0.8em] mb-4 focus:border-red-600 outline-none transition-all" autoFocus />
+                {error && <p className="text-red-600 text-[10px] font-black uppercase mb-4 tracking-widest">{error}</p>}
+                <button onClick={onClose} className="w-full py-4 text-zinc-600 hover:text-white font-black uppercase text-[10px] tracking-[0.2em] transition-colors">Discard Access</button>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="fixed inset-0 z-[500] bg-black/95 backdrop-blur-xl flex items-center justify-center p-6 animate-in zoom-in duration-300">
+            <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-[3.5rem] overflow-hidden flex flex-col max-h-[90vh] shadow-[0_0_80px_rgba(0,0,0,1)] border-white/5">
+              <div className="p-10 border-b border-zinc-900 flex items-center justify-between sticky top-0 bg-zinc-950 z-10">
+                <div><h2 className="text-xl font-black uppercase text-white tracking-widest">Administrator</h2><p className="text-[9px] font-bold text-zinc-600 uppercase tracking-widest mt-1">System & Privacy Controls</p></div>
+                <button onClick={editingCountry ? () => setEditingCountry(null) : onClose} className="w-10 h-10 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-500 hover:text-white hover:bg-red-600 transition-all"><i className={`fas ${editingCountry ? 'fa-arrow-left' : 'fa-times'} text-sm`}></i></button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-10 space-y-10 no-scrollbar">
+                {!editingCountry ? (<>
+                  <section className="bg-gradient-to-br from-red-600/20 via-zinc-950 to-zinc-950 p-8 rounded-[2.5rem] border border-red-600/30 shadow-2xl relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-red-600/10 blur-[60px] rounded-full -mr-10 -mt-10"></div>
+                    <div className="flex justify-between items-center mb-6">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-2xl bg-yellow-500/10 flex items-center justify-center border border-yellow-500/20"><i className="fas fa-coins text-yellow-500 text-sm"></i></div>
+                        <div><span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 block mb-0.5">Available Balance</span><span className="text-3xl font-black text-white">{tokens} <span className="text-[10px] text-zinc-600">Credits</span></span></div>
+                      </div>
+                    </div>
+                    <div className="p-4 bg-black/60 rounded-2xl border border-white/5"><p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest leading-loose">Watch geo-targeted commercials to earn tokens. Redeem 10 tokens for 24h of 4K Pro access.</p></div>
+                  </section>
+                  <section className="space-y-4">
+                    <h3 className="text-[10px] font-black text-zinc-700 uppercase tracking-[0.25em] mb-6 px-2">Global Visibility</h3>
+                    {[{ label: 'Hide Live TV Channels', key: 'hideLive', icon: 'fa-tv' }, { label: 'Hide Premium Movies', key: 'hideMovies', icon: 'fa-film' }, { label: 'Hide Gaming Streams', key: 'hideGaming', icon: 'fa-gamepad' }, { label: 'Hide New Movie Arrivals', key: 'hideNewMovies', icon: 'fa-star' }].map(item => (<button key={item.key} onClick={() => toggleHide(item.key)} className={`w-full flex items-center justify-between p-5 rounded-[1.8rem] border transition-all duration-500 ${tempPrivacy[item.key] ? 'bg-red-600/10 border-red-600/40' : 'bg-zinc-900 border-white/5 hover:border-zinc-700'}`}>
+                      <div className="flex items-center gap-4"><i className={`fas ${item.icon} text-[10px] ${tempPrivacy[item.key] ? 'text-red-600' : 'text-zinc-600'}`}></i><span className={`text-[11px] font-black uppercase tracking-widest ${tempPrivacy[item.key] ? 'text-white' : 'text-zinc-500'}`}>{item.label}</span></div>
+                      <div className={`w-10 h-5 rounded-full relative transition-all duration-500 ${tempPrivacy[item.key] ? 'bg-red-600' : 'bg-zinc-800'}`}><div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all duration-500 ${tempPrivacy[item.key] ? 'left-6' : 'left-1'}`}></div></div>
+                    </button>))}
+                  </section>
+                  <section className="space-y-4">
+                     <h3 className="text-[10px] font-black text-zinc-700 uppercase tracking-[0.25em] mb-6 px-2">Regional Filters</h3>
+                     <div className="grid grid-cols-2 gap-4">{availableCountries.map(country => (<button key={country} onClick={() => setEditingCountry(country)} className="flex items-center justify-between p-5 bg-zinc-900 border border-white/5 rounded-2xl hover:border-red-600/30 active:scale-[0.98] transition-all group"><span className="text-[10px] font-black uppercase text-zinc-400 group-hover:text-white transition-colors">{country}</span><i className="fas fa-chevron-right text-zinc-800 text-[8px] group-hover:text-red-600 transition-colors"></i></button>))}</div>
+                  </section>
+                  <button onClick={onUpdateTrigger} className="w-full bg-zinc-900 py-5 rounded-2xl text-[11px] font-black uppercase tracking-widest border border-zinc-800 hover:bg-red-600 hover:text-white transition-all active:scale-95 shadow-2xl"><i className="fas fa-sync-alt mr-3"></i> Sync Data Core</button>
+                </>) : (
+                  <section className="space-y-4">
+                     <div className="flex items-center gap-4 mb-8">
+                        <div className="w-12 h-12 rounded-2xl bg-red-600/10 flex items-center justify-center border border-red-600/20"><i className="fas fa-globe text-red-600 text-sm"></i></div>
+                        <div><h3 className="text-sm font-black text-white uppercase tracking-widest">{editingCountry} Assets</h3><p className="text-[9px] font-bold text-zinc-600 uppercase tracking-widest">Select channels to hide globally</p></div>
+                     </div>
+                     <div className="space-y-3">
+                        {allChannels.filter(c => c.country === editingCountry).map(channel => {
+                          const isHidden = tempPrivacy.hiddenChannelIds.includes(channel.id);
+                          return (
+                            <div key={channel.id} onClick={() => setTempPrivacy(prev => ({ ...prev, hiddenChannelIds: isHidden ? prev.hiddenChannelIds.filter(id => id !== channel.id) : [...prev.hiddenChannelIds, channel.id] }))} className={`flex items-center justify-between p-5 rounded-2xl border transition-all cursor-pointer ${isHidden ? 'bg-red-600/5 border-red-600/20 opacity-40' : 'bg-zinc-900 border-white/5 hover:bg-zinc-800'}`}>
+                               <span className={`text-[11px] font-black uppercase truncate ${isHidden ? 'text-zinc-600' : 'text-zinc-300'}`}>{channel.name}</span>
+                               <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${isHidden ? 'bg-red-600 border-red-600 shadow-[0_0_10px_rgba(220,38,38,0.3)]' : 'border-zinc-800'}`}>{isHidden && <i className="fas fa-check text-[10px] text-white"></i>}</div>
+                            </div>
+                          );
+                        })}
+                     </div>
+                  </section>
+                )}
+              </div>
+              <div className="p-10 bg-zinc-950 border-t border-zinc-900 flex gap-4 sticky bottom-0 z-10 backdrop-blur-xl">
+                 <button onClick={() => { onSave(tempPrivacy); onClose(); }} className="flex-[2] bg-red-600 py-5 rounded-2xl font-black uppercase text-[11px] tracking-[0.2em] active:scale-95 transition-all shadow-2xl shadow-red-900/20">Commit Changes</button>
+                 <button onClick={onClose} className="flex-1 bg-zinc-900 py-5 rounded-2xl font-black uppercase text-[11px] tracking-[0.2em] text-zinc-500 active:scale-95 transition-all">Discard</button>
+              </div>
+            </div>
+          </div>
+        );
+      };
+      
+      // --- START: App.tsx ---
+      const App = () => {
+        const INITIAL_CHANNELS = [
+          { id: 'pk-s1', name: 'PTV Sports HD', category: 'Sports', country: 'Pakistan', imageUrl: 'https://picsum.photos/seed/ptvs/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4', isPremium: true },
+          { id: 'pk-s2', name: 'A Sports HD', category: 'Sports', country: 'Pakistan', imageUrl: 'https://picsum.photos/seed/asports/300/450', videoUrl: 'https://www.w3schools.com/html/movie.mp4' },
+          { id: 'pk-n1', name: 'Geo News', category: 'News', country: 'Pakistan', imageUrl: 'https://picsum.photos/seed/geon/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+          { id: 'in-s1', name: 'Star Sports 1', category: 'Sports', country: 'India', imageUrl: 'https://picsum.photos/seed/ss1/300/450', videoUrl: 'https://www.w3schools.com/html/movie.mp4', isPremium: true },
+          { id: 'us-n1', name: 'CNN International', category: 'News', country: 'USA', imageUrl: 'https://picsum.photos/seed/cnn/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+        ];
+        const INITIAL_MOVIES = [
+          { id: 'm1', name: 'Sultan', category: 'Bollywood', country: 'India', imageUrl: 'https://picsum.photos/seed/sult/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4', isPremium: true },
+          { id: 'm2', name: 'The Dark Knight', category: 'Hollywood', country: 'USA', imageUrl: 'https://picsum.photos/seed/tdk/300/450', videoUrl: 'https://www.w3schools.com/html/movie.mp4', isPremium: true },
+          { id: 'm3', name: 'Carry on Jatta', category: 'Punjabi', country: 'Pakistan', imageUrl: 'https://picsum.photos/seed/coj/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+        ];
+        const INITIAL_GAMES = [
+          { id: 'g1', name: 'Cyberpunk 2077', category: 'Action', country: 'Global', imageUrl: 'https://picsum.photos/seed/cp/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+          { id: 'g2', name: 'FIFA 24', category: 'Famous Games', country: 'Global', imageUrl: 'https://picsum.photos/seed/f24/300/450', videoUrl: 'https://www.w3schools.com/html/movie.mp4', isPremium: true },
+          { id: 'g3', name: 'GTA VI', category: 'Famous Games', country: 'Global', imageUrl: 'https://picsum.photos/seed/gtavi/300/450', videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4' },
+        ];
+
+        const [activeTab, setActiveTab] = useState('home');
+        const [tokens, setTokens] = useState(() => Number(localStorage.getItem('netmovie_tokens')) || 10);
+        const [showAd, setShowAd] = useState(false);
+        const [showPlayer, setShowPlayer] = useState(false);
+        const [currentPlaylist, setCurrentPlaylist] = useState([]);
+        const [currentIndex, setCurrentIndex] = useState(0);
+        const [searchQuery, setSearchQuery] = useState('');
+        const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+        const [showUpdateToast, setShowUpdateToast] = useState(false);
+        const [confirmUnlock, setConfirmUnlock] = useState(null);
+        const [unlockSuccessMsg, setUnlockSuccessMsg] = useState(false);
+
+        const [unlockedContent, setUnlockedContent] = useState(() => {
+          const saved = localStorage.getItem('netmovie_unlocked');
+          return saved ? JSON.parse(saved) : {};
+        });
+        const [privacy, setPrivacy] = useState(() => {
+          const saved = localStorage.getItem('netmovie_privacy');
+          const defaultSettings = { pin: null, hideLive: false, hideMovies: false, hideGaming: false, hideNewMovies: false, hiddenCountries: [], hiddenChannelIds: [] };
+          if (!saved) return defaultSettings;
+          return { ...defaultSettings, ...JSON.parse(saved) };
+        });
+
+        useEffect(() => {
+          localStorage.setItem('netmovie_privacy', JSON.stringify(privacy));
+          localStorage.setItem('netmovie_tokens', tokens.toString());
+          localStorage.setItem('netmovie_unlocked', JSON.stringify(unlockedContent));
+        }, [privacy, tokens, unlockedContent]);
+
+        const isContentUnlocked = (id) => {
+          const expiry = unlockedContent[id];
+          if (!expiry) return false;
+          if (Date.now() > expiry) {
+            const newUnlocked = { ...unlockedContent };
+            delete newUnlocked[id];
+            setUnlockedContent(newUnlocked);
+            return false;
+          }
+          return true;
+        };
+        const handleContentClick = (content, list) => {
+          if (content.isPremium && !isContentUnlocked(content.id)) {
+            setConfirmUnlock(content);
+            return;
+          }
+          setCurrentPlaylist(list);
+          setCurrentIndex(list.findIndex(c => c.id === content.id));
+          setShowAd(true);
+        };
+        const handleConfirmUnlock = () => {
+          if (confirmUnlock && tokens >= 10) {
+            const id = confirmUnlock.id;
+            setTokens(prev => prev - 10);
+            setUnlockedContent(prev => ({...prev, [id]: Date.now() + 24 * 60 * 60 * 1000 }));
+            setConfirmUnlock(null);
+            setUnlockSuccessMsg(true);
+            setTimeout(() => setUnlockSuccessMsg(false), 3000);
+          }
+        };
+        const handleChannelChange = (index) => {
+          if (index < 0) index = currentPlaylist.length - 1;
+          if (index >= currentPlaylist.length) index = 0;
+          const nextChannel = currentPlaylist[index];
+          if (nextChannel.isPremium && !isContentUnlocked(nextChannel.id)) {
+            setShowPlayer(false);
+            setConfirmUnlock(nextChannel);
+          } else {
+            setCurrentIndex(index);
+          }
+        };
+
+        const filteredLiveChannels = useMemo(() => INITIAL_CHANNELS.filter(c => !privacy.hiddenCountries.includes(c.country) && !privacy.hiddenChannelIds.includes(c.id)), [privacy.hiddenCountries, privacy.hiddenChannelIds]);
+        const filteredMovies = useMemo(() => {
+          let list = INITIAL_MOVIES;
+          if (privacy.hideNewMovies) list = list.filter(m => !m.isPremium);
+          return list.filter(c => !privacy.hiddenCountries.includes(c.country) && !privacy.hiddenChannelIds.includes(c.id));
+        }, [privacy.hiddenCountries, privacy.hiddenChannelIds, privacy.hideNewMovies]);
+        const filteredGames = useMemo(() => INITIAL_GAMES.filter(c => !privacy.hiddenChannelIds.includes(c.id)), [privacy.hiddenChannelIds]);
+        const currentChannelsToDisplay = useMemo(() => {
+          if (activeTab === 'live') return filteredLiveChannels;
+          if (activeTab === 'movies') return filteredMovies;
+          if (activeTab === 'gaming') return filteredGames;
+          return [];
+        }, [activeTab, filteredLiveChannels, filteredMovies, filteredGames]);
+        const allRawChannels = useMemo(() => [...INITIAL_CHANNELS, ...INITIAL_MOVIES, ...INITIAL_GAMES], []);
+        const simulateUpdate = () => {
+          setIsSettingsOpen(false);
+          setTimeout(() => setShowUpdateToast(true), 1000);
+        };
+
+        return (
+          <div className="min-h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden font-sans">
+            <Header tokens={tokens} searchQuery={searchQuery} setSearchQuery={setSearchQuery} onOpenSettings={() => setIsSettingsOpen(true)} />
+            <main className="flex-1 pt-14 pb-14 overflow-y-auto no-scrollbar">
+              {activeTab === 'home' && <HomeView onStart={() => { if (!privacy.hideLive) setActiveTab('live'); else if (!privacy.hideMovies) setActiveTab('movies'); else if (!privacy.hideGaming) setActiveTab('gaming'); else setActiveTab('home'); }} />}
+              {(activeTab === 'live' || activeTab === 'movies' || activeTab === 'gaming') && <LiveTVView onChannelSelect={handleContentClick} searchQuery={searchQuery} allChannels={currentChannelsToDisplay} type={activeTab === 'live' ? 'TV' : activeTab === 'movies' ? 'Movie' : 'Game'} hiddenCountries={privacy.hiddenCountries} unlockedContent={unlockedContent} />}
+            </main>
+            <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} hiddenTabs={{ live: privacy.hideLive, movies: privacy.hideMovies, gaming: privacy.hideGaming }} />
+            {confirmUnlock && (
+              <div className="fixed inset-0 z-[400] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-in fade-in duration-300">
+                 <div className="w-full max-w-sm bg-zinc-950 border border-zinc-800 rounded-[2.5rem] p-8 text-center shadow-2xl">
+                    <div className="w-16 h-16 rounded-full bg-red-600/10 flex items-center justify-center border border-red-600/20 mx-auto mb-6"><i className="fas fa-lock text-red-600 text-2xl"></i></div>
+                    <h3 className="text-xl font-black uppercase text-white mb-2">Unlock Premium</h3>
+                    <p className="text-zinc-500 text-[11px] font-bold uppercase tracking-widest mb-8 leading-relaxed">Use 10 Tokens to unlock <span className="text-white">{confirmUnlock.name}</span> for 24 hours?</p>
+                    <div className="flex flex-col gap-3">
+                      <button onClick={handleConfirmUnlock} disabled={tokens < 10} className={`w-full py-4 rounded-2xl font-black uppercase text-[11px] tracking-widest transition-all ${tokens >= 10 ? 'bg-red-600 text-white shadow-lg active:scale-95' : 'bg-zinc-800 text-zinc-600 cursor-not-allowed'}`}>{tokens >= 10 ? 'Confirm & Unlock' : 'Insufficient Tokens'}</button>
+                      <button onClick={() => setConfirmUnlock(null)} className="w-full bg-zinc-900 py-4 rounded-2xl font-black uppercase text-[11px] tracking-widest text-zinc-500 active:scale-95 transition-all">Cancel</button>
+                    </div>
+                 </div>
+              </div>
+            )}
+            {unlockSuccessMsg && (
+              <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[500] bg-zinc-900 border border-green-600/50 p-6 rounded-[2rem] shadow-[0_0_50px_rgba(22,163,74,0.3)] animate-in slide-in-from-top duration-500 flex items-center gap-4 max-w-sm w-[90%]">
+                <div className="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center shrink-0 shadow-lg"><i className="fas fa-check text-white"></i></div>
+                <div className="flex-1"><h4 className="text-[12px] font-black uppercase text-white">4K Content Unlocked!</h4><p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mt-0.5">Valid for 24 hours.</p></div>
+                <button onClick={() => setUnlockSuccessMsg(false)} className="text-zinc-500"><i className="fas fa-times"></i></button>
+              </div>
+            )}
+            {showUpdateToast && (
+              <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[300] bg-zinc-900 border border-red-600/50 p-6 rounded-[2rem] shadow-[0_0_50px_rgba(220,38,38,0.3)] animate-in slide-in-from-top duration-500 flex items-center gap-6 max-w-sm w-[90%]">
+                 <div className="w-12 h-12 bg-red-600 rounded-full flex items-center justify-center shrink-0 shadow-lg"><i className="fas fa-sync-alt text-white"></i></div>
+                 <div className="flex-1"><h4 className="text-[12px] font-black uppercase tracking-widest text-white">System Updated</h4><p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest mt-1">New content has been added.</p></div>
+                 <button onClick={() => setShowUpdateToast(false)} className="text-zinc-600 hover:text-white transition-colors"><i className="fas fa-times text-lg"></i></button>
+              </div>
+            )}
+            {showAd && <AdOverlay country={currentPlaylist[currentIndex]?.country || 'Global'} onComplete={(earned) => { setShowAd(false); setTokens(prev => prev + earned); setShowPlayer(true); }} />}
+            {showPlayer && currentPlaylist[currentIndex] && <VideoPlayer channel={currentPlaylist[currentIndex]} playlist={currentPlaylist} currentIndex={currentIndex} onClose={() => setShowPlayer(false)} onChannelChange={handleChannelChange} isLive={activeTab === 'live'} />}
+            {isSettingsOpen && <SettingsModal privacy={privacy} allChannels={allRawChannels} tokens={tokens} onSave={setPrivacy} onUpdateTrigger={simulateUpdate} onClose={() => setIsSettingsOpen(false)} />}
+          </div>
+        );
+      };
+      
+      // --- START: index.tsx ---
+      const rootElement = document.getElementById('root');
+      if (!rootElement) {
+        throw new Error("Could not find root element to mount to");
+      }
+      const root = ReactDOM.createRoot(rootElement);
+      root.render(<App />);
+
+    </script>
+</body>
+</html>
